@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CPU Scheduling Visualizer</title>
+  <style>
+    :root{--bg:#0b1220;--panel:#0f1724;--muted:#9aa6c7;--text:#eaf0ff;--accent:#7c5cff;--accent2:#4ad8c9;--card:#0e1524}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background:linear-gradient(180deg,#071125,#081022);color:var(--text)}
+    .wrap{max-width:1100px;margin:28px auto;padding:18px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{font-size:20px;margin:0}
+    .tag{font-size:12px;color:var(--muted);background:#071227;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.03)}
+    .card{background:var(--panel);border-radius:14px;padding:12px;margin-top:16px;border:1px solid rgba(255,255,255,0.03);box-shadow:0 10px 30px rgba(3,6,20,.6)}
+    .controls{display:grid;grid-template-columns:1fr 340px;gap:12px}
+    .left{padding:8px}
+    .form-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+    input[type=number],select,input[type=text]{background:#081225;border:1px solid rgba(255,255,255,0.03);padding:8px;border-radius:8px;color:var(--text);width:100%}
+    button{background:linear-gradient(180deg,var(--accent),#5a3bff);border:none;color:white;padding:8px 12px;border-radius:10px;cursor:pointer}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--text)}
+    .process-table{width:100%;border-collapse:collapse;margin-top:8px}
+    .process-table th,.process-table td{padding:8px;text-align:center;font-size:13px;color:var(--muted)}
+    .process-table th{color:var(--muted);font-weight:600}
+    .actions{display:flex;gap:8px}
+    .viz-area{margin-top:12px;padding:12px;border-radius:10px;background:linear-gradient(180deg,#071022,#07121f);border:1px solid rgba(255,255,255,0.02)}
+    .gantt{height:120px;display:flex;align-items:center;gap:4px;overflow:auto;padding-bottom:8px}
+    .gantt .slot{height:50px;border-radius:8px;margin-right:4px;display:flex;align-items:center;justify-content:center;color:#071125;font-weight:700}
+    .metrics{display:flex;gap:8px;margin-top:10px}
+    .stat{background:var(--card);padding:8px;border-radius:8px;min-width:140px}
+    .legend{display:flex;gap:10px;align-items:center;margin-top:8px}
+    .dot{width:14px;height:14px;border-radius:4px}
+    .dot.p{background:linear-gradient(180deg,#7c5cff,#5a3bff)}
+    .dot.running{background:linear-gradient(180deg,#4ad8c9,#13b5a9)}
+    .dot.done{background:linear-gradient(180deg,#ffd166,#ffb703)}
+    .controls-right{padding:8px;border-left:1px dashed rgba(255,255,255,0.02)}
+    .small{font-size:12px;color:var(--muted)}
+    .row-list{max-height:240px;overflow:auto;margin-top:8px}
+    .proc-item{display:flex;gap:8px;align-items:center;padding:8px;border-radius:8px;background:linear-gradient(180deg,#071227,#06101b);border:1px solid rgba(255,255,255,0.02);margin-bottom:8px}
+    .proc-item input{width:70px}
+    .controls-bottom{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .timeline{font-size:12px;color:var(--muted);margin-top:8px}
+    footer{margin-top:14px;color:var(--muted);font-size:12px;text-align:center}
+    @media(max-width:900px){.controls{grid-template-columns:1fr} .controls-right{border-left:none;border-top:1px dashed rgba(255,255,255,0.02);padding-top:12px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>CPU Scheduling Visualizer</h1>
+        <div class="tag">Aug 2024 – Dec 2024 • HTML / CSS / JavaScript • Classy colors</div>
+      </div>
+      <div class="small">Build & simulate: FCFS, SJF, Round Robin, Priority • Gantt + metrics</div>
+    </header>
+
+    <section class="card controls">
+      <div class="left">
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div style="flex:1">
+            <label class="small">Select Algorithm</label>
+            <select id="algo" onchange="onAlgoChange()">
+              <option value="fcfs">FCFS (First Come First Serve)</option>
+              <option value="sjf">SJF (Shortest Job First) - Non-preemptive</option>
+              <option value="priority">Priority Scheduling - Non-preemptive</option>
+              <option value="rr">Round Robin (Preemptive)</option>
+            </select>
+          </div>
+          <div style="width:140px">
+            <label class="small">Time Quantum</label>
+            <input id="quantum" type="number" value="2" min="1" />
+          </div>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+          <div style="flex:1">
+            <label class="small">Process ID (eg P1)</label>
+            <input id="pid" type="text" placeholder="P1" />
+          </div>
+          <div style="width:110px">
+            <label class="small">Arrival</label>
+            <input id="arrival" type="number" value="0" min="0" />
+          </div>
+          <div style="width:110px">
+            <label class="small">Burst</label>
+            <input id="burst" type="number" value="4" min="1" />
+          </div>
+          <div style="width:110px">
+            <label class="small">Priority</label>
+            <input id="priority" type="number" value="1" min="0" />
+          </div>
+          <div style="width:90px;margin-top:6px">
+            <button id="addProc">Add</button>
+          </div>
+        </div>
+
+        <table class="process-table">
+          <thead>
+            <tr><th>PID</th><th>Arrival</th><th>Burst</th><th>Priority</th><th>Action</th></tr>
+          </thead>
+          <tbody id="plist"></tbody>
+        </table>
+
+        <div class="controls-bottom">
+          <button id="genRandom" class="btn-ghost">Generate Random (5)</button>
+          <button id="clear" class="btn-ghost">Clear</button>
+          <button id="start" style="margin-left:auto">Start</button>
+          <button id="step" class="btn-ghost">Step</button>
+          <button id="pause" class="btn-ghost" disabled>Pause</button>
+          <button id="stop" class="btn-ghost" disabled>Stop</button>
+        </div>
+
+      </div>
+
+      <div class="controls-right">
+        <div class="viz-area">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div class="small">Gantt Chart</div>
+            <div class="small">Speed <input id="speed" type="range" min="100" max="1500" value="500" style="vertical-align:middle;margin-left:6px"/></div>
+          </div>
+
+          <div id="gantt" class="gantt"></div>
+          <div id="timeline" class="timeline small"></div>
+
+          <div class="metrics">
+            <div class="stat"><div class="small">Avg Waiting Time</div><div id="awt" style="font-weight:700;margin-top:6px">-</div></div>
+            <div class="stat"><div class="small">Avg Turnaround Time</div><div id="att" style="font-weight:700;margin-top:6px">-</div></div>
+            <div class="stat"><div class="small">Throughput</div><div id="throughput" style="font-weight:700;margin-top:6px">-</div></div>
+            <div class="stat"><div class="small">Total Time</div><div id="totTime" style="font-weight:700;margin-top:6px">-</div></div>
+          </div>
+
+          <div class="legend">
+            <div><span class="dot p"></span> Process</div>
+            <div><span class="dot running"></span> Running</div>
+            <div><span class="dot done"></span> Finished</div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px">
+          <div class="small">Process List</div>
+          <div id="procListBox" class="row-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer>Designed to simulate FCFS, SJF, Priority, and Round Robin with step-by-step execution and Gantt visualization.</footer>
+  </div>
+
+<script>
+  // state
+  let processes = []; // {pid, arrival, burst, remaining, priority, color}
+  let ganttSlots = []; // {pid, start, end}
+  let running = false, paused=false, stopFlag=false;
+  const colors = ['#7c5cff','#4ad8c9','#ffd166','#ff7ab6','#ffb86b','#7ee787','#9fb4ff'];
+
+  const plistEl = document.getElementById('plist');
+  const procListBox = document.getElementById('procListBox');
+  const ganttEl = document.getElementById('gantt');
+  const timelineEl = document.getElementById('timeline');
+  const awtEl = document.getElementById('awt');
+  const attEl = document.getElementById('att');
+  const throughputEl = document.getElementById('throughput');
+  const totTimeEl = document.getElementById('totTime');
+  const speedEl = document.getElementById('speed');
+
+  // UI elements
+  const pidEl = document.getElementById('pid');
+  const arrivalEl = document.getElementById('arrival');
+  const burstEl = document.getElementById('burst');
+  const priorityEl = document.getElementById('priority');
+  const addBtn = document.getElementById('addProc');
+  const genBtn = document.getElementById('genRandom');
+  const clearBtn = document.getElementById('clear');
+  const startBtn = document.getElementById('start');
+  const stepBtn = document.getElementById('step');
+  const pauseBtn = document.getElementById('pause');
+  const stopBtn = document.getElementById('stop');
+  const algoEl = document.getElementById('algo');
+  const quantumEl = document.getElementById('quantum');
+
+  function randColor(i){ return colors[i % colors.length]; }
+
+  function refreshProcTable(){
+    plistEl.innerHTML=''; procListBox.innerHTML='';
+    processes.forEach((p,i)=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td style='color:var(--text)'>${p.pid}</td><td>${p.arrival}</td><td>${p.burst}</td><td>${p.priority}</td><td><button class='btn-ghost' onclick='removeProc(${i})'>Del</button></td>`;
+      plistEl.appendChild(tr);
+      const box = document.createElement('div'); box.className='proc-item'; box.innerHTML = `<div style='width:36px;height:36px;border-radius:8px;background:${p.color};display:flex;align-items:center;justify-content:center;font-weight:700;color:#071125'>${p.pid}</div><div style='flex:1'><div style='font-weight:700'>${p.pid}</div><div class='small'>A:${p.arrival} B:${p.burst} Pr:${p.priority}</div></div>`;
+      procListBox.appendChild(box);
+    });
+  }
+
+  function addProcessFromForm(){
+    const pid = pidEl.value.trim() || `P${processes.length+1}`;
+    const arrival = Math.max(0,Number(arrivalEl.value)||0);
+    const burst = Math.max(1,Number(burstEl.value)||1);
+    const priority = Number(priorityEl.value)||0;
+    const p = {pid, arrival, burst, remaining:burst, priority, color:randColor(processes.length)};
+    processes.push(p); refreshProcTable();
+  }
+
+  function removeProc(i){ processes.splice(i,1); refreshProcTable(); }
+  window.removeProc = removeProc;
+
+  genBtn.addEventListener('click', ()=>{
+    processes = [];
+    for(let i=0;i<5;i++){ processes.push({pid:`P${i+1}`, arrival:Math.floor(Math.random()*5), burst:Math.floor(Math.random()*7)+1, remaining:0, priority:Math.floor(Math.random()*4)+1, color:randColor(i)}); processes[i].remaining=processes[i].burst; }
+    refreshProcTable();
+  });
+
+  addBtn.addEventListener('click', ()=>{ addProcessFromForm(); pidEl.value = ''; pidEl.focus(); });
+  clearBtn.addEventListener('click', ()=>{ processes=[]; refreshProcTable(); resetVisualizer(); });
+
+  function onAlgoChange(){ const v = algoEl.value; quantumEl.disabled = (v!=='rr'); }
+  onAlgoChange();
+
+  // ===== scheduling helpers =====
+
+  function resetVisualizer(){ ganttSlots=[]; ganttEl.innerHTML=''; timelineEl.textContent=''; awtEl.textContent='-'; attEl.textContent='-'; throughputEl.textContent='-'; totTimeEl.textContent='-'; }
+
+  function renderGantt(){ ganttEl.innerHTML=''; if(ganttSlots.length===0) return; const total = ganttSlots[ganttSlots.length-1].end; const scale = Math.max(15, (800 / Math.max(1,total)) );
+    ganttSlots.forEach(s=>{
+      const width = Math.max(20, (s.end - s.start)*scale);
+      const slot = document.createElement('div'); slot.className='slot'; slot.style.minWidth=width+'px'; slot.style.background = s.color; slot.style.opacity = s.running? '1' : (s.done? '1':'0.95');
+      slot.textContent = `${s.pid}` + (s.len? ` (${s.len})` : '');
+      ganttEl.appendChild(slot);
+    });
+    // timeline
+    const times = ganttSlots.map(s=>s.start).concat(ganttSlots[ganttSlots.length-1].end);
+    timelineEl.textContent = times.join('  |  ');
+  }
+
+  function computeMetrics(order){
+    // order = array of {pid,start,end}
+    const map = {};
+    processes.forEach(p=> map[p.pid] = {arrival:p.arrival, burst:p.burst});
+    const completion = {};
+    order.forEach(s=> completion[s.pid] = s.end);
+    const tat = [], wt = [];
+    let totalTime = 0;
+    Object.keys(completion).forEach(pid=>{
+      const comp = completion[pid]; const arrival = map[pid].arrival; const burst = map[pid].burst;
+      const turnaround = comp - arrival; const waiting = turnaround - burst;
+      tat.push(turnaround); wt.push(waiting); totalTime = Math.max(totalTime, comp);
+    });
+    const avgT = tat.length? (tat.reduce((a,b)=>a+b,0)/tat.length).toFixed(2):'-';
+    const avgW = wt.length? (wt.reduce((a,b)=>a+b,0)/wt.length).toFixed(2):'-';
+    awtEl.textContent = avgW; attEl.textContent = avgT; throughputEl.textContent = (tat.length? ( (tat.length/totalTime).toFixed(2) ) : '-'); totTimeEl.textContent = totalTime;
+  }
+
+  // ===== Algorithms (synchronous generators) =====
+
+  function* fcfsScheduler(){
+    const q = processes.slice().sort((a,b)=> a.arrival - b.arrival || 0);
+    let time = 0; const timeline = [];
+    q.forEach(p=> p.remaining = p.burst);
+    for(const p of q){ if(time < p.arrival) time = p.arrival; const start=time; time += p.burst; timeline.push({pid:p.pid, start, end:time, color:p.color}); }
+    return timeline;
+  }
+
+  function* sjfScheduler(){
+    // non-preemptive SJF
+    const procs = processes.map(p=>({...p})); procs.forEach(p=>p.remaining=p.burst);
+    let time = 0; const finished=new Set(); const timeline=[];
+    while(finished.size < procs.length){
+      const avail = procs.filter(p=> p.arrival <= time && !finished.has(p.pid));
+      if(avail.length===0){ time++; continue; }
+      avail.sort((a,b)=> a.burst - b.burst || a.arrival - b.arrival);
+      const p = avail[0]; const start=time; time += p.burst; timeline.push({pid:p.pid, start, end:time, color:p.color}); finished.add(p.pid);
+    }
+    return timeline;
+  }
+
+  function* priorityScheduler(){
+    const procs = processes.map(p=>({...p})); procs.forEach(p=>p.remaining=p.burst);
+    let time = 0; const finished=new Set(); const timeline=[];
+    while(finished.size < procs.length){
+      const avail = procs.filter(p=> p.arrival <= time && !finished.has(p.pid));
+      if(avail.length===0){ time++; continue; }
+      avail.sort((a,b)=> a.priority - b.priority || a.arrival - b.arrival);
+      const p = avail[0]; const start=time; time += p.burst; timeline.push({pid:p.pid, start, end:time, color:p.color}); finished.add(p.pid);
+    }
+    return timeline;
+  }
+
+  function* rrScheduler(q){
+    const procs = processes.map(p=>({...p})); procs.forEach(p=>p.remaining=p.burst);
+    let time = 0; const timeline = []; const queue = [];
+    // enqueue by arrival
+    while(true){
+      // enqueue newly arrived
+      procs.forEach(p=>{ if(p.arrival <= time && !p.enqueued && p.remaining>0){ queue.push(p); p.enqueued=true; } });
+      if(queue.length===0){ // if none enqueued, advance to next arrival
+        const next = procs.filter(p=>p.remaining>0).sort((a,b)=>a.arrival-b.arrival)[0]; if(!next) break; time = Math.max(time, next.arrival); procs.forEach(p=>{ if(p.arrival <= time && !p.enqueued && p.remaining>0){ queue.push(p); p.enqueued=true; } });
+      }
+      const cur = queue.shift(); if(!cur) continue;
+      const exec = Math.min(q, cur.remaining);
+      const start = time; time += exec; cur.remaining -= exec; timeline.push({pid:cur.pid, start, end:time, color:cur.color, len:exec});
+      // enqueue any new arrivals at this time
+      procs.forEach(p=>{ if(p.arrival > start && p.arrival <= time && !p.enqueued && p.remaining>0){ queue.push(p); p.enqueued=true; } });
+      if(cur.remaining>0) queue.push(cur);
+      // break if all done
+      if(procs.every(p=>p.remaining===0)) break;
+    }
+    return timeline;
+  }
+
+  // ===== Runner (animate step-by-step) =====
+  async function runScheduler(stepMode=false){
+    resetVisualizer();
+    if(processes.length===0) return alert('Add some processes first');
+    // copy processes to maintain consistency
+    processes.forEach(p=>p.remaining=p.burst);
+    const algo = algoEl.value;
+    let timeline = [];
+    if(algo==='fcfs'){ timeline = fcfsScheduler().next().value; }
+    else if(algo==='sjf'){ timeline = sjfScheduler().next().value; }
+    else if(algo==='priority'){ timeline = priorityScheduler().next().value; }
+    else if(algo==='rr'){ timeline = rrScheduler(Number(quantumEl.value)).next().value; }
+
+    // convert timeline to ganttSlots
+    ganttSlots = timeline.map(t=>({pid:t.pid, start:t.start, end:t.end, color:t.color, len: t.len || (t.end - t.start), running:false, done:false }));
+    renderGantt(); computeMetrics(timeline);
+
+    if(stepMode){ // show step by step manual
+      for(let i=0;i<ganttSlots.length;i++){
+        highlightSlot(i); await waitForStep(); if(stopFlag) break;
+      }
+    } else {
+      running = true; lockUI(true); stopFlag=false; pauseBtn.disabled=false; stopBtn.disabled=false;
+      for(let i=0;i<ganttSlots.length && !stopFlag;i++){
+        highlightSlot(i);
+        const wait = Number(speedEl.value);
+        await sleep(wait);
+        unhighlightSlot(i); markDone(i);
+        if(paused) { await waitWhilePaused(); }
+      }
+      running=false; lockUI(false); pauseBtn.disabled=true; stopBtn.disabled=true;
+    }
+  }
+
+  function highlightSlot(i){ const s = ganttSlots[i]; s.running = true; renderGantt(); }
+  function unhighlightSlot(i){ const s = ganttSlots[i]; s.running = false; renderGantt(); }
+  function markDone(i){ const s = ganttSlots[i]; s.done = true; renderGantt(); }
+
+  function sleep(ms){ return new Promise(res=> setTimeout(res, ms)); }
+
+  function waitForStep(){ return new Promise(res=>{
+    stepBtn.disabled=false; function onStep(){ stepBtn.disabled=true; stepBtn.removeEventListener('click',onStep); res(); }
+    stepBtn.addEventListener('click', onStep);
+  }); }
+
+  function waitWhilePaused(){ return new Promise(res=>{ const t = setInterval(()=>{ if(!paused){ clearInterval(t); res(); } },100); }); }
+
+  function lockUI(on){ algoEl.disabled = on; quantumEl.disabled = on || (algoEl.value!=='rr'); addBtn.disabled = on; genBtn.disabled = on; clearBtn.disabled = on; }
+
+  // controls wiring
+  startBtn.addEventListener('click', ()=>{ if(running) return; runScheduler(false); });
+  stepBtn.addEventListener('click', async ()=>{ if(running) return; await runScheduler(true); });
+  pauseBtn.addEventListener('click', ()=>{ if(!running) return; paused = !paused; pauseBtn.textContent = paused? 'Resume' : 'Pause'; });
+  stopBtn.addEventListener('click', ()=>{ stopFlag = true; paused = false; });
+
+  function resetAll(){ running=false; paused=false; stopFlag=false; lockUI(false); pauseBtn.disabled=true; stopBtn.disabled=true; }
+
+  // compute metrics after animation
+  // computeMetrics already called
+
+  // helper to unroll generator functions that immediately return value
+  function runGen(g){ const r = g; return { next: () => ({ value: r }) }; }
+  // patch: our scheduler functions return timeline via return; calling .next() on generator will throw. So adapt: replace earlier uses with direct calls
+
+  // small fix: call functions directly
+  function fcfsScheduler(){
+    const q = processes.slice().sort((a,b)=> a.arrival - b.arrival || 0);
+    let time = 0; const timeline = [];
+    q.forEach(p=> p.remaining = p.burst);
+    for(const p of q){ if(time < p.arrival) time = p.arrival; const start=time; time += p.burst; timeline.push({pid:p.pid, start, end:time, color:p.color}); }
+    return timeline;
+  }
+  function sjfScheduler(){
+    const procs = processes.map(p=>({...p})); procs.forEach(p=>p.remaining=p.burst);
+    let time = 0; const finished=new Set(); const timeline=[];
+    while(finished.size < procs.length){
+      const avail = procs.filter(p=> p.arrival <= time && !finished.has(p.pid));
+      if(avail.length===0){ time++; continue; }
+      avail.sort((a,b)=> a.burst - b.burst || a.arrival - b.arrival);
+      const p = avail[0]; const start=time; time += p.burst; timeline.push({pid:p.pid, start, end:time, color:p.color}); finished.add(p.pid);
+    }
+    return timeline;
+  }
+  function priorityScheduler(){
+    const procs = processes.map(p=>({...p})); procs.forEach(p=>p.remaining=p.burst);
+    let time = 0; const finished=new Set(); const timeline=[];
+    while(finished.size < procs.length){
+      const avail = procs.filter(p=> p.arrival <= time && !finished.has(p.pid));
+      if(avail.length===0){ time++; continue; }
+      avail.sort((a,b)=> a.priority - b.priority || a.arrival - b.arrival);
+      const p = avail[0]; const start=time; time += p.burst; timeline.push({pid:p.pid, start, end:time, color:p.color}); finished.add(p.pid);
+    }
+    return timeline;
+  }
+  function rrScheduler(q){
+    const procs = processes.map(p=>({...p})); procs.forEach(p=>p.remaining=p.burst);
+    let time = 0; const timeline = []; const queue = [];
+    while(true){
+      procs.forEach(p=>{ if(p.arrival <= time && !p.enqueued && p.remaining>0){ queue.push(p); p.enqueued=true; } });
+      if(queue.length===0){ const next = procs.filter(p=>p.remaining>0).sort((a,b)=>a.arrival-b.arrival)[0]; if(!next) break; time = Math.max(time, next.arrival); procs.forEach(p=>{ if(p.arrival <= time && !p.enqueued && p.remaining>0){ queue.push(p); p.enqueued=true; } }); }
+      const cur = queue.shift(); if(!cur) continue;
+      const exec = Math.min(q, cur.remaining);
+      const start = time; time += exec; cur.remaining -= exec; timeline.push({pid:cur.pid, start, end:time, color:cur.color, len:exec});
+      procs.forEach(p=>{ if(p.arrival > start && p.arrival <= time && !p.enqueued && p.remaining>0){ queue.push(p); p.enqueued=true; } });
+      if(cur.remaining>0) queue.push(cur);
+      if(procs.every(p=>p.remaining===0)) break;
+    }
+    return timeline;
+  }
+
+  // fix runScheduler to call direct
+  async function runScheduler(stepMode=false){
+    resetVisualizer(); if(processes.length===0) return alert('Add some processes first');
+    processes.forEach(p=>p.remaining=p.burst);
+    let timeline = [];
+    const algo = algoEl.value;
+    if(algo==='fcfs') timeline = fcfsScheduler();
+    else if(algo==='sjf') timeline = sjfScheduler();
+    else if(algo==='priority') timeline = priorityScheduler();
+    else if(algo==='rr') timeline = rrScheduler(Number(quantumEl.value));
+
+    ganttSlots = timeline.map(t=>({pid:t.pid, start:t.start, end:t.end, color:t.color, len: t.len || (t.end - t.start), running:false, done:false }));
+    renderGantt(); computeMetrics(timeline);
+
+    if(stepMode){ for(let i=0;i<ganttSlots.length;i++){ highlightSlot(i); await waitForStep(); if(stopFlag) break; unhighlightSlot(i); markDone(i); } }
+    else{ running=true; lockUI(true); stopFlag=false; pauseBtn.disabled=false; stopBtn.disabled=false;
+      for(let i=0;i<ganttSlots.length && !stopFlag;i++){
+        highlightSlot(i); const wait = Number(speedEl.value); await sleep(wait);
+        unhighlightSlot(i); markDone(i);
+        while(paused && !stopFlag){ await sleep(100); }
+      }
+      running=false; lockUI(false); pauseBtn.disabled=true; stopBtn.disabled=true;
+    }
+  }
+
+  // initial
+  refreshProcTable(); resetVisualizer();
+</script>
+</body>
+</html>
